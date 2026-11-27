@@ -1,0 +1,20 @@
+# RabbitMQ: AMQP for the enrollment and notification services; management UI for the demo (port-forward).
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq
+  namespace: learn-platform
+  labels:
+    app: rabbitmq
+    app.kubernetes.io/part-of: learn-platform
+spec:
+  type: ClusterIP
+  selector:
+    app: rabbitmq
+  ports:
+    - name: amqp
+      port: 5672
+      targetPort: amqp
+    - name: management
+      port: 15672
+      targetPort: management

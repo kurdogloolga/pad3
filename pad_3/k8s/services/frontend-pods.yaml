@@ -1,0 +1,18 @@
+# Headless Service (no ClusterIP): its DNS name resolves to the IPs of the frontend Pods.
+# The gateway uses it as TRUSTED_PROXY_HOST to accept X-Real-IP only from nginx.
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend-pods
+  namespace: learn-platform
+  labels:
+    app: frontend
+    app.kubernetes.io/part-of: learn-platform
+spec:
+  clusterIP: None
+  selector:
+    app: frontend
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

@@ -1,0 +1,6 @@
+# Real secrets: never commit
+.env
+k8s/secrets/secret.yaml
+__pycache__/
+*.py[cod]
+*.db

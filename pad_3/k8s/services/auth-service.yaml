@@ -1,0 +1,17 @@
+# Internal service: other Pods call it as http://auth-service:8000 (DNS name of the Service).
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth-service
+  namespace: learn-platform
+  labels:
+    app: auth-service
+    app.kubernetes.io/part-of: learn-platform
+spec:
+  type: ClusterIP
+  selector:
+    app: auth-service
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

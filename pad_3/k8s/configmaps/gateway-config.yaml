@@ -1,0 +1,16 @@
+# TRUSTED_PROXY_HOST: headless Service that resolves to the frontend Pod IPs, so the gateway trusts
+# X-Real-IP only from nginx (same rule as in lab2, where it was the Compose service "frontend").
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-config
+  namespace: learn-platform
+  labels:
+    app: gateway
+    app.kubernetes.io/part-of: learn-platform
+data:
+  RATE_LIMIT_PER_MINUTE: "300"
+  AUTH_RATE_LIMIT_PER_MINUTE: "20"
+  UPSTREAM_TIMEOUT_SECONDS: "10"
+  DASHBOARD_TIMEOUT_SECONDS: "5"
+  TRUSTED_PROXY_HOST: "frontend-pods"

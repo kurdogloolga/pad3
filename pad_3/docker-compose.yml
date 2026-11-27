@@ -1,0 +1,171 @@
+# Lab 3: the whole Learn Platform from lab2, built from the optimized per-service Dockerfiles in ./docker.
+# Run from this folder:   docker compose up --build
+# Secrets come only from .env (see .env.example); there are no secret defaults in this file.
+name: learn-platform-lab3
+
+x-build: &build
+  # Build context = repository root, so the images can use lab2 code (../pad_2) and lab3 files (./docker).
+  context: ..
+
+x-python-service: &python-service
+  restart: unless-stopped
+  read_only: true            # the only writable paths are /data (volume) and /tmp (tmpfs)
+  tmpfs: [/tmp]
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+
+x-common-env: &common-env
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  DB_TIMEOUT_SECONDS: "2"
+  JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in .env}
+
+x-rabbitmq-env: &rabbitmq-env
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_USER: ${RABBITMQ_USER:?RABBITMQ_USER must be set in .env}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set in .env}
+
+services:
+  frontend:
+    build: { <<: *build, dockerfile: pad_3/docker/frontend/Dockerfile }
+    image: learn-platform/frontend:1.0
+    ports: ["3000:8080"]
+    depends_on:
+      gateway: { condition: service_healthy }
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]            # nginx-unprivileged keeps its pid and temp files in /tmp
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    deploy: { resources: { limits: { cpus: "0.25", memory: 64M } } }
+
+  gateway:
+    <<: *python-service
+    build: { <<: *build, dockerfile: pad_3/docker/gateway/Dockerfile }
+    image: learn-platform/gateway:1.0
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in .env}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-300}
+      AUTH_RATE_LIMIT_PER_MINUTE: ${AUTH_RATE_LIMIT_PER_MINUTE:-20}
+      UPSTREAM_TIMEOUT_SECONDS: "10"
+      DASHBOARD_TIMEOUT_SECONDS: "5"
+      TRUSTED_PROXY_HOST: frontend
+      AUTH_SERVICE_URL: http://auth-service:8000
+      USER_SERVICE_URL: http://user-service:8000
+      COURSE_SERVICE_URL: http://course-service:8000
+      ENROLLMENT_SERVICE_URL: http://enrollment-service:8000
+      PROGRESS_SERVICE_URL: http://progress-service:8000
+      NOTIFICATION_SERVICE_URL: http://notification-service:8000
+    ports: ["8000:8000"]
+    depends_on:
+      auth-service: { condition: service_healthy }
+      user-service: { condition: service_healthy }
+      course-service: { condition: service_healthy }
+      enrollment-service: { condition: service_healthy }
+      progress-service: { condition: service_healthy }
+      notification-service: { condition: service_healthy }
+    deploy: { resources: { limits: { cpus: "0.5", memory: 256M } } }
+
+  auth-service:
+    <<: *python-service
+    build: { <<: *build, dockerfile: pad_3/docker/auth/Dockerfile }
+    image: learn-platform/auth-service:1.0
+    environment:
+      <<: *common-env
+      DB_PATH: /data/auth.db
+      TOKEN_TTL_SECONDS: "3600"
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@learn-platform.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD must be set in .env}
+    volumes: [auth-data:/data]
+    deploy: { resources: { limits: { cpus: "0.5", memory: 256M } } }
+
+  user-service:
+    <<: *python-service
+    build: { <<: *build, dockerfile: pad_3/docker/users/Dockerfile }
+    image: learn-platform/user-service:1.0
+    environment:
+      <<: *common-env
+      DB_PATH: /data/users.db
+    volumes: [user-data:/data]
+    deploy: { resources: { limits: { cpus: "0.5", memory: 256M } } }
+
+  course-service:
+    <<: *python-service
+    build: { <<: *build, dockerfile: pad_3/docker/courses/Dockerfile }
+    image: learn-platform/course-service:1.0
+    environment:
+      <<: *common-env
+      DB_PATH: /data/courses.db
+    volumes: [course-data:/data]
+    deploy: { resources: { limits: { cpus: "0.5", memory: 256M } } }
+
+  enrollment-service:
+    <<: *python-service
+    build: { <<: *build, dockerfile: pad_3/docker/enrollments/Dockerfile }
+    image: learn-platform/enrollment-service:1.0
+    environment:
+      <<: [*common-env, *rabbitmq-env]
+      DB_PATH: /data/enrollments.db
+      HTTP_TIMEOUT_SECONDS: "3"
+      OUTBOX_POLL_SECONDS: "2"
+      OUTBOX_BATCH_SIZE: "20"
+      COURSE_SERVICE_URL: http://course-service:8000
+    volumes: [enrollment-data:/data]
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      course-service: { condition: service_started }
+    deploy: { resources: { limits: { cpus: "0.5", memory: 256M } } }
+
+  progress-service:
+    <<: *python-service
+    build: { <<: *build, dockerfile: pad_3/docker/progress/Dockerfile }
+    image: learn-platform/progress-service:1.0
+    environment:
+      <<: *common-env
+      DB_PATH: /data/progress.db
+      HTTP_TIMEOUT_SECONDS: "3"
+      ENROLLMENT_SERVICE_URL: http://enrollment-service:8000
+      COURSE_SERVICE_URL: http://course-service:8000
+    volumes: [progress-data:/data]
+    depends_on: [enrollment-service, course-service]
+    deploy: { resources: { limits: { cpus: "0.5", memory: 256M } } }
+
+  notification-service:
+    <<: *python-service
+    build: { <<: *build, dockerfile: pad_3/docker/notifications/Dockerfile }
+    image: learn-platform/notification-service:1.0
+    environment:
+      <<: [*common-env, *rabbitmq-env]
+      DB_PATH: /data/notifications.db
+      CONSUMER_RETRY_SECONDS: "3"
+      NOTIFICATIONS_LIMIT: "100"
+    volumes: [notification-data:/data]
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+    deploy: { resources: { limits: { cpus: "0.5", memory: 256M } } }
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    hostname: rabbitmq       # RabbitMQ stores data per node name; a fixed hostname keeps the volume usable
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?RABBITMQ_USER must be set in .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set in .env}
+    ports: ["15672:15672"]
+    volumes: [rabbitmq-data:/var/lib/rabbitmq]
+    healthcheck:
+      # Run as the rabbitmq user: as root, an early probe creates .erlang.cookie that the server cannot read.
+      test: ["CMD", "su-exec", "rabbitmq", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    deploy: { resources: { limits: { cpus: "1", memory: 512M } } }
+
+volumes:
+  auth-data:
+  user-data:
+  course-data:
+  enrollment-data:
+  progress-data:
+  notification-data:
+  rabbitmq-data:

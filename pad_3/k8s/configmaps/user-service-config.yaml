@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: user-service-config
+  namespace: learn-platform
+  labels:
+    app: user-service
+    app.kubernetes.io/part-of: learn-platform
+data:
+  DB_PATH: "/data/users.db"

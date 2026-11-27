@@ -1,0 +1,183 @@
+services:
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - gateway
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/healthz"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: .
+      args:
+        SERVICE_PATH: gateway
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      JWT_SECRET: ${JWT_SECRET:-replace-this-with-a-long-random-secret}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-300}
+      AUTH_RATE_LIMIT_PER_MINUTE: ${AUTH_RATE_LIMIT_PER_MINUTE:-20}
+      UPSTREAM_TIMEOUT_SECONDS: "10"
+      DASHBOARD_TIMEOUT_SECONDS: "5"
+      TRUSTED_PROXY_HOST: frontend
+      AUTH_SERVICE_URL: http://auth-service:8000
+      USER_SERVICE_URL: http://user-service:8000
+      COURSE_SERVICE_URL: http://course-service:8000
+      ENROLLMENT_SERVICE_URL: http://enrollment-service:8000
+      PROGRESS_SERVICE_URL: http://progress-service:8000
+      NOTIFICATION_SERVICE_URL: http://notification-service:8000
+    ports:
+      - "8000:8000"
+    depends_on:
+      - auth-service
+      - user-service
+      - course-service
+      - enrollment-service
+      - progress-service
+      - notification-service
+    restart: unless-stopped
+
+  auth-service:
+    build:
+      context: .
+      args:
+        SERVICE_PATH: services/auth
+    environment:
+      DB_PATH: /data/auth.db
+      DB_TIMEOUT_SECONDS: "2"
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      TOKEN_TTL_SECONDS: "3600"
+      JWT_SECRET: ${JWT_SECRET:-replace-this-with-a-long-random-secret}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@learn-platform.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-ChangeMe123!}
+    volumes:
+      - auth-data:/data
+    restart: unless-stopped
+
+  user-service:
+    build:
+      context: .
+      args:
+        SERVICE_PATH: services/users
+    environment:
+      DB_PATH: /data/users.db
+      DB_TIMEOUT_SECONDS: "2"
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      JWT_SECRET: ${JWT_SECRET:-replace-this-with-a-long-random-secret}
+    volumes:
+      - user-data:/data
+    restart: unless-stopped
+
+  course-service:
+    build:
+      context: .
+      args:
+        SERVICE_PATH: services/courses
+    environment:
+      DB_PATH: /data/courses.db
+      DB_TIMEOUT_SECONDS: "2"
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      JWT_SECRET: ${JWT_SECRET:-replace-this-with-a-long-random-secret}
+    volumes:
+      - course-data:/data
+    restart: unless-stopped
+
+  enrollment-service:
+    build:
+      context: .
+      args:
+        SERVICE_PATH: services/enrollments
+    environment:
+      DB_PATH: /data/enrollments.db
+      DB_TIMEOUT_SECONDS: "2"
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      HTTP_TIMEOUT_SECONDS: "3"
+      OUTBOX_POLL_SECONDS: "2"
+      OUTBOX_BATCH_SIZE: "20"
+      JWT_SECRET: ${JWT_SECRET:-replace-this-with-a-long-random-secret}
+      COURSE_SERVICE_URL: http://course-service:8000
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-learn}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-learn-local-password}
+    volumes:
+      - enrollment-data:/data
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      course-service:
+        condition: service_started
+    restart: unless-stopped
+
+  progress-service:
+    build:
+      context: .
+      args:
+        SERVICE_PATH: services/progress
+    environment:
+      DB_PATH: /data/progress.db
+      DB_TIMEOUT_SECONDS: "2"
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      HTTP_TIMEOUT_SECONDS: "3"
+      JWT_SECRET: ${JWT_SECRET:-replace-this-with-a-long-random-secret}
+      ENROLLMENT_SERVICE_URL: http://enrollment-service:8000
+      COURSE_SERVICE_URL: http://course-service:8000
+    volumes:
+      - progress-data:/data
+    depends_on:
+      - enrollment-service
+      - course-service
+    restart: unless-stopped
+
+  notification-service:
+    build:
+      context: .
+      args:
+        SERVICE_PATH: services/notifications
+    environment:
+      DB_PATH: /data/notifications.db
+      DB_TIMEOUT_SECONDS: "2"
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CONSUMER_RETRY_SECONDS: "3"
+      NOTIFICATIONS_LIMIT: "100"
+      JWT_SECRET: ${JWT_SECRET:-replace-this-with-a-long-random-secret}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-learn}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-learn-local-password}
+    volumes:
+      - notification-data:/data
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-learn}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-learn-local-password}
+    ports:
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      # Run as the rabbitmq user: as root, an early probe creates .erlang.cookie that the server cannot read.
+      test: ["CMD", "su-exec", "rabbitmq", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  auth-data:
+  user-data:
+  course-data:
+  enrollment-data:
+  progress-data:
+  notification-data:
+  rabbitmq-data:

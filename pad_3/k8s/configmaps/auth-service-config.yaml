@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: auth-service-config
+  namespace: learn-platform
+  labels:
+    app: auth-service
+    app.kubernetes.io/part-of: learn-platform
+data:
+  DB_PATH: "/data/auth.db"
+  TOKEN_TTL_SECONDS: "3600"
+  ADMIN_EMAIL: "admin@learn-platform.com"

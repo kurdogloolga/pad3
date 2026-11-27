@@ -1,0 +1,13 @@
+# Dockerfile-specific ignore file (BuildKit uses <Dockerfile>.dockerignore instead of the context's .dockerignore).
+# Whitelist: exclude everything, then re-include only what this image needs.
+*
+!pad_3/docker/requirements.txt
+!pad_2/shared/
+!pad_2/services/auth/
+
+# Never send local artefacts, databases or secrets to the builder.
+**/__pycache__
+**/*.py[cod]
+**/*.db
+**/.env
+**/.env.*

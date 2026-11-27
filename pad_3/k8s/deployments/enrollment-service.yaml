@@ -1,0 +1,100 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: enrollment-service
+  namespace: learn-platform
+  labels:
+    app: enrollment-service
+    app.kubernetes.io/part-of: learn-platform
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    # One writer process for the SQLite file: the old Pod stops before the new one starts.
+    type: Recreate
+  selector:
+    matchLabels:
+      app: enrollment-service
+  template:
+    metadata:
+      labels:
+        app: enrollment-service
+        app.kubernetes.io/part-of: learn-platform
+    spec:
+      automountServiceAccountToken: false   # the service does not call the Kubernetes API
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001                    # user "app" created in the Dockerfile
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 20
+      containers:
+        - name: enrollment-service
+          image: learn-platform/enrollment-service:1.0
+          imagePullPolicy: IfNotPresent     # images are loaded into Minikube, not pulled from a registry
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: common-config
+            - configMapRef:
+                name: enrollment-service-config
+          env:
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: learn-secrets
+                  key: JWT_SECRET
+            - name: RABBITMQ_USER
+              valueFrom:
+                secretKeyRef:
+                  name: learn-secrets
+                  key: RABBITMQ_USER
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: learn-secrets
+                  key: RABBITMQ_PASSWORD
+          resources:
+            # Measured idle usage: ~40-55 MiB RAM, <1% CPU (docker stats). Limits leave headroom for load spikes.
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+          livenessProbe:                    # restart the container if the process hangs
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:                   # send traffic only when the SQLite database is readable
+            httpGet:
+              path: /ready
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: enrollment-data
+        - name: tmp
+          emptyDir: {}

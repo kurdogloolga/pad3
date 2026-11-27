@@ -1,0 +1,85 @@
+# Persistent storage for the SQLite database of each business service (one database per service).
+# Minikube's default StorageClass "standard" provisions them automatically (hostPath on the node).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: auth-data
+  namespace: learn-platform
+  labels:
+    app: auth-service
+    app.kubernetes.io/part-of: learn-platform
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 256Mi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: user-data
+  namespace: learn-platform
+  labels:
+    app: user-service
+    app.kubernetes.io/part-of: learn-platform
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 256Mi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: course-data
+  namespace: learn-platform
+  labels:
+    app: course-service
+    app.kubernetes.io/part-of: learn-platform
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 256Mi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: enrollment-data
+  namespace: learn-platform
+  labels:
+    app: enrollment-service
+    app.kubernetes.io/part-of: learn-platform
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 256Mi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: progress-data
+  namespace: learn-platform
+  labels:
+    app: progress-service
+    app.kubernetes.io/part-of: learn-platform
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 256Mi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: notification-data
+  namespace: learn-platform
+  labels:
+    app: notification-service
+    app.kubernetes.io/part-of: learn-platform
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 256Mi

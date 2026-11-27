@@ -1,0 +1,20 @@
+# Non-secret settings shared by all backend services (loaded with envFrom).
+# Services address each other by Kubernetes Service names, never via localhost.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: common-config
+  namespace: learn-platform
+  labels:
+    app.kubernetes.io/part-of: learn-platform
+data:
+  LOG_LEVEL: "INFO"
+  DB_TIMEOUT_SECONDS: "2"
+  HTTP_TIMEOUT_SECONDS: "3"
+  RABBITMQ_HOST: "rabbitmq"
+  AUTH_SERVICE_URL: "http://auth-service:8000"
+  USER_SERVICE_URL: "http://user-service:8000"
+  COURSE_SERVICE_URL: "http://course-service:8000"
+  ENROLLMENT_SERVICE_URL: "http://enrollment-service:8000"
+  PROGRESS_SERVICE_URL: "http://progress-service:8000"
+  NOTIFICATION_SERVICE_URL: "http://notification-service:8000"

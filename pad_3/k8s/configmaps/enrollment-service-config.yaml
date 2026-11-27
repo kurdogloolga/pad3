@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: enrollment-service-config
+  namespace: learn-platform
+  labels:
+    app: enrollment-service
+    app.kubernetes.io/part-of: learn-platform
+data:
+  DB_PATH: "/data/enrollments.db"
+  OUTBOX_POLL_SECONDS: "2"
+  OUTBOX_BATCH_SIZE: "20"
